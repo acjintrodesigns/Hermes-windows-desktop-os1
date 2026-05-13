@@ -1,0 +1,13 @@
+{
+  "name": "os1-windows",
+  "version": "0.1.0",
+  "description": "Windows desktop shell for OS1 / Hermes Desktop port.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "package": "npx electron-packager . OS1 --platform=win32 --arch=x64 --out=dist --overwrite"
+  },
+  "dependencies": {
+    "electron": "^26.0.0"
+  }
+}
