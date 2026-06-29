@@ -1,0 +1,10 @@
+{
+  "name": "hermes-desktop-os1-root",
+  "private": true,
+  "scripts": {
+    "start": "npm --prefix windows-app start",
+    "start:windows": "npm --prefix windows-app start",
+    "install:windows": "npm --prefix windows-app install",
+    "package:windows": "npm --prefix windows-app run package"
+  }
+}

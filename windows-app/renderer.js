@@ -2,6 +2,7 @@ const navButtons = document.querySelectorAll('.nav-button');
 const panels = document.querySelectorAll('.panel');
 const statusPill = document.getElementById('status-pill');
 const ipcStatus = document.getElementById('ipc-status');
+
 const connectionsList = document.getElementById('connections-list');
 const connectionForm = document.getElementById('connection-form');
 const connectionIdField = document.getElementById('connection-id');
@@ -22,29 +23,76 @@ const orogoApiKeyField = document.getElementById('orgo-api-key');
 const saveOrgoKeyButton = document.getElementById('save-orogo-key');
 const orogoKeyMessage = document.getElementById('orogo-key-message');
 
-navButtons.forEach((button) => {
-  button.addEventListener('click', () => {
-    navButtons.forEach((item) => item.classList.remove('active'));
-    panels.forEach((panel) => panel.classList.remove('active'));
+const sessionsList = document.getElementById('sessions-list');
+const sessionForm = document.getElementById('session-form');
+const sessionTitleField = document.getElementById('session-title');
+const sessionNotesField = document.getElementById('session-notes');
+const sessionFormMessage = document.getElementById('session-form-message');
 
-    button.classList.add('active');
-    const section = button.getAttribute('data-section');
-    document.getElementById(section).classList.add('active');
-  });
-});
+const kanbanForm = document.getElementById('kanban-form');
+const kanbanTitleField = document.getElementById('kanban-title');
+const kanbanColumnField = document.getElementById('kanban-column');
+const kanbanTodoList = document.getElementById('kanban-todo');
+const kanbanDoingList = document.getElementById('kanban-doing');
+const kanbanDoneList = document.getElementById('kanban-done');
+const kanbanFormMessage = document.getElementById('kanban-form-message');
 
-transportField.addEventListener('change', () => {
-  const transport = transportField.value;
-  sshFields.classList.toggle('hidden', transport !== 'ssh');
-  orgoFields.classList.toggle('hidden', transport !== 'orgo');
-});
+const filesList = document.getElementById('files-list');
+const fileForm = document.getElementById('file-form');
+const filePathField = document.getElementById('file-path');
+const fileDescriptionField = document.getElementById('file-description');
+const fileFormMessage = document.getElementById('file-form-message');
+
+const terminalForm = document.getElementById('terminal-form');
+const terminalCommandField = document.getElementById('terminal-command');
+const terminalOutput = document.getElementById('terminal-output');
+const terminalMessage = document.getElementById('terminal-message');
+
+const appState = {
+  connections: [],
+  workspace: {
+    activeSection: 'overview',
+    selectedConnectionId: '',
+    sessions: [],
+    kanban: {
+      todo: [],
+      doing: [],
+      done: [],
+    },
+    files: [],
+    terminalHistory: [],
+  },
+};
+
+function showMessage(target, message, type = 'info') {
+  if (!target) {
+    return;
+  }
+  target.textContent = message;
+  target.className = `card-result ${type}`;
+}
 
 function formatTransportSummary(connection) {
   if (connection.transportKind === 'orgo') {
     return `Orgo · workspace ${connection.orgoWorkspaceId || '(unset)'}`;
   }
-
   return `SSH · ${connection.sshHost || '(unset)'}${connection.sshUser ? ` @ ${connection.sshUser}` : ''}`;
+}
+
+function updateStatusForSelection() {
+  const selected = appState.connections.find((item) => item.id === appState.workspace.selectedConnectionId);
+  if (!selected) {
+    statusPill.textContent = 'Ready';
+    statusPill.classList.remove('good');
+    statusPill.classList.remove('bad');
+    ipcStatus.textContent = 'No connection selected';
+    return;
+  }
+
+  statusPill.textContent = `Using ${selected.transportKind.toUpperCase()}`;
+  statusPill.classList.add('good');
+  statusPill.classList.remove('bad');
+  ipcStatus.textContent = `${selected.label} (${formatTransportSummary(selected)})`;
 }
 
 function renderConnections(connections) {
@@ -57,13 +105,16 @@ function renderConnections(connections) {
     .map((connection) => {
       const label = connection.label || 'Untitled host';
       const summary = formatTransportSummary(connection);
+      const isSelected = appState.workspace.selectedConnectionId === connection.id;
+
       return `
-        <div class="connection-card">
+        <div class="connection-card${isSelected ? ' selected-card' : ''}">
           <div>
             <strong>${label}</strong>
             <div class="connection-meta">${summary}</div>
           </div>
           <div class="connection-actions">
+            <button class="small primary select-button" data-id="${connection.id}">Select</button>
             <button class="small primary connect-button" data-id="${connection.id}">Connect</button>
             <button class="small secondary edit-button" data-id="${connection.id}">Edit</button>
             <button class="small danger delete-button" data-id="${connection.id}">Delete</button>
@@ -73,14 +124,29 @@ function renderConnections(connections) {
     })
     .join('');
 
+  document.querySelectorAll('.select-button').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const id = button.dataset.id;
+      appState.workspace.selectedConnectionId = id;
+      await saveWorkspaceState();
+      renderConnections(appState.connections);
+      updateStatusForSelection();
+      showMessage(connectionFormMessage, 'Active connection selected.', 'success');
+    });
+  });
+
   document.querySelectorAll('.connect-button').forEach((button) => {
     button.addEventListener('click', async () => {
       const id = button.dataset.id;
       try {
         const result = await window.electronAPI.connectToConnection(id);
-        showMessage(result.message, 'success');
+        appState.workspace.selectedConnectionId = id;
+        await saveWorkspaceState();
+        renderConnections(appState.connections);
+        updateStatusForSelection();
+        showMessage(connectionFormMessage, result.message, 'success');
       } catch (error) {
-        showMessage(`Unable to connect: ${error.message}`, 'error');
+        showMessage(connectionFormMessage, `Unable to connect: ${error.message}`, 'error');
       }
     });
   });
@@ -88,8 +154,7 @@ function renderConnections(connections) {
   document.querySelectorAll('.edit-button').forEach((button) => {
     button.addEventListener('click', async () => {
       const id = button.dataset.id;
-      const connections = await window.electronAPI.getConnections();
-      const connection = connections.find((item) => item.id === id);
+      const connection = appState.connections.find((item) => item.id === id);
       if (connection) {
         loadConnectionIntoForm(connection);
       }
@@ -100,8 +165,14 @@ function renderConnections(connections) {
     button.addEventListener('click', async () => {
       const id = button.dataset.id;
       await window.electronAPI.deleteConnection(id);
-      await loadConnections();
-      showMessage('Connection deleted.', 'success');
+      appState.connections = await window.electronAPI.getConnections();
+      if (appState.workspace.selectedConnectionId === id) {
+        appState.workspace.selectedConnectionId = '';
+      }
+      await saveWorkspaceState();
+      renderConnections(appState.connections);
+      updateStatusForSelection();
+      showMessage(connectionFormMessage, 'Connection deleted.', 'success');
     });
   });
 }
@@ -118,10 +189,10 @@ function loadConnectionIntoForm(connection) {
   orgoComputerField.value = connection.orgoComputerId || '';
   hermesProfileField.value = connection.hermesProfile || '';
   transportField.dispatchEvent(new Event('change'));
-  showMessage('Loaded connection into editor.', 'success');
+  showMessage(connectionFormMessage, 'Loaded connection into editor.', 'success');
 }
 
-function resetForm() {
+function resetConnectionForm() {
   connectionIdField.value = '';
   connectionLabelField.value = '';
   transportField.value = 'ssh';
@@ -136,14 +207,144 @@ function resetForm() {
   connectionFormMessage.textContent = '';
 }
 
-function showMessage(message, type = 'info') {
-  connectionFormMessage.textContent = message;
-  connectionFormMessage.className = `card-result ${type}`;
+function renderSessions() {
+  const sessions = appState.workspace.sessions;
+  if (!sessions.length) {
+    sessionsList.innerHTML = '<div class="empty-state">No sessions yet.</div>';
+    return;
+  }
+
+  sessionsList.innerHTML = sessions
+    .map((session) => `
+      <div class="connection-card">
+        <div>
+          <strong>${session.title}</strong>
+          <div class="connection-meta">${session.notes || 'No notes'}</div>
+        </div>
+        <div class="connection-actions">
+          <button class="small danger delete-session" data-id="${session.id}">Delete</button>
+        </div>
+      </div>
+    `)
+    .join('');
+
+  document.querySelectorAll('.delete-session').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const id = button.dataset.id;
+      appState.workspace.sessions = appState.workspace.sessions.filter((item) => item.id !== id);
+      await saveWorkspaceState();
+      renderSessions();
+      showMessage(sessionFormMessage, 'Session removed.', 'success');
+    });
+  });
 }
 
-function showOrgoMessage(message, type = 'info') {
-  orogoKeyMessage.textContent = message;
-  orogoKeyMessage.className = `card-result ${type}`;
+function renderKanban() {
+  const { todo, doing, done } = appState.workspace.kanban;
+
+  const renderColumn = (target, items, columnName) => {
+    if (!items.length) {
+      target.innerHTML = '<div class="empty-state">No cards.</div>';
+      return;
+    }
+
+    target.innerHTML = items
+      .map((item) => `
+        <div class="connection-card">
+          <div>
+            <strong>${item.title}</strong>
+          </div>
+          <div class="connection-actions">
+            ${columnName !== 'todo' ? `<button class="small secondary move-card" data-id="${item.id}" data-target="todo">Todo</button>` : ''}
+            ${columnName !== 'doing' ? `<button class="small secondary move-card" data-id="${item.id}" data-target="doing">Doing</button>` : ''}
+            ${columnName !== 'done' ? `<button class="small secondary move-card" data-id="${item.id}" data-target="done">Done</button>` : ''}
+            <button class="small danger delete-card" data-id="${item.id}">Delete</button>
+          </div>
+        </div>
+      `)
+      .join('');
+  };
+
+  renderColumn(kanbanTodoList, todo, 'todo');
+  renderColumn(kanbanDoingList, doing, 'doing');
+  renderColumn(kanbanDoneList, done, 'done');
+
+  document.querySelectorAll('.move-card').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const id = button.dataset.id;
+      const target = button.dataset.target;
+      const card = [...todo, ...doing, ...done].find((item) => item.id === id);
+      if (!card) {
+        return;
+      }
+
+      appState.workspace.kanban.todo = todo.filter((item) => item.id !== id);
+      appState.workspace.kanban.doing = doing.filter((item) => item.id !== id);
+      appState.workspace.kanban.done = done.filter((item) => item.id !== id);
+      appState.workspace.kanban[target].push(card);
+
+      await saveWorkspaceState();
+      renderKanban();
+      showMessage(kanbanFormMessage, `Moved card to ${target}.`, 'success');
+    });
+  });
+
+  document.querySelectorAll('.delete-card').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const id = button.dataset.id;
+      appState.workspace.kanban.todo = todo.filter((item) => item.id !== id);
+      appState.workspace.kanban.doing = doing.filter((item) => item.id !== id);
+      appState.workspace.kanban.done = done.filter((item) => item.id !== id);
+      await saveWorkspaceState();
+      renderKanban();
+      showMessage(kanbanFormMessage, 'Card removed.', 'success');
+    });
+  });
+}
+
+function renderFiles() {
+  const files = appState.workspace.files;
+  if (!files.length) {
+    filesList.innerHTML = '<div class="empty-state">No tracked files yet.</div>';
+    return;
+  }
+
+  filesList.innerHTML = files
+    .map((item) => `
+      <div class="connection-card">
+        <div>
+          <strong>${item.path}</strong>
+          <div class="connection-meta">${item.description || 'No description'}</div>
+        </div>
+        <div class="connection-actions">
+          <button class="small danger delete-file" data-id="${item.id}">Delete</button>
+        </div>
+      </div>
+    `)
+    .join('');
+
+  document.querySelectorAll('.delete-file').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const id = button.dataset.id;
+      appState.workspace.files = appState.workspace.files.filter((item) => item.id !== id);
+      await saveWorkspaceState();
+      renderFiles();
+      showMessage(fileFormMessage, 'File entry removed.', 'success');
+    });
+  });
+}
+
+function renderTerminalHistory() {
+  const history = appState.workspace.terminalHistory;
+  if (!history.length) {
+    terminalOutput.textContent = 'Terminal output will appear here.';
+    return;
+  }
+
+  terminalOutput.textContent = history
+    .slice(-20)
+    .map((entry) => `[${entry.ranAt}] $ ${entry.command}\n${entry.stdout || ''}${entry.stderr ? `\n${entry.stderr}` : ''}`)
+    .join('\n\n');
 }
 
 async function loadConfig() {
@@ -151,7 +352,7 @@ async function loadConfig() {
     const config = await window.electronAPI.getConfig();
     orogoApiKeyField.value = config.orogoApiKey || '';
   } catch (error) {
-    showOrgoMessage(`Unable to load Orgo key: ${error.message}`, 'error');
+    showMessage(orogoKeyMessage, `Unable to load Orgo key: ${error.message}`, 'error');
   }
 }
 
@@ -161,20 +362,52 @@ async function saveConfig() {
       orogoApiKey: orogoApiKeyField.value.trim(),
     };
     await window.electronAPI.saveConfig(config);
-    showOrgoMessage('Orgo API key saved locally.', 'success');
+    showMessage(orogoKeyMessage, 'Orgo API key saved locally.', 'success');
   } catch (error) {
-    showOrgoMessage(`Unable to save Orgo key: ${error.message}`, 'error');
+    showMessage(orogoKeyMessage, `Unable to save Orgo key: ${error.message}`, 'error');
   }
 }
 
-async function loadConnections() {
-  try {
-    const connections = await window.electronAPI.getConnections();
-    renderConnections(connections);
-  } catch (error) {
-    connectionsList.innerHTML = `<div class="error-state">Unable to load saved connections: ${error.message}</div>`;
-  }
+async function saveWorkspaceState() {
+  await window.electronAPI.saveWorkspaceState(appState.workspace);
 }
+
+function applySection(section) {
+  navButtons.forEach((item) => item.classList.toggle('active', item.getAttribute('data-section') === section));
+  panels.forEach((panel) => panel.classList.toggle('active', panel.id === section));
+}
+
+async function initialize() {
+  appState.connections = await window.electronAPI.getConnections();
+  appState.workspace = {
+    ...appState.workspace,
+    ...(await window.electronAPI.getWorkspaceState()),
+  };
+  await loadConfig();
+
+  applySection(appState.workspace.activeSection || 'overview');
+  renderConnections(appState.connections);
+  renderSessions();
+  renderKanban();
+  renderFiles();
+  renderTerminalHistory();
+  updateStatusForSelection();
+}
+
+navButtons.forEach((button) => {
+  button.addEventListener('click', async () => {
+    const section = button.getAttribute('data-section');
+    appState.workspace.activeSection = section;
+    applySection(section);
+    await saveWorkspaceState();
+  });
+});
+
+transportField.addEventListener('change', () => {
+  const transport = transportField.value;
+  sshFields.classList.toggle('hidden', transport !== 'ssh');
+  orgoFields.classList.toggle('hidden', transport !== 'orgo');
+});
 
 connectionForm.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -193,55 +426,147 @@ connectionForm.addEventListener('submit', async (event) => {
   };
 
   if (!connection.label) {
-    showMessage('Label is required.', 'error');
+    showMessage(connectionFormMessage, 'Label is required.', 'error');
     return;
   }
-
   if (connection.transportKind === 'ssh' && !connection.sshHost) {
-    showMessage('SSH host is required.', 'error');
+    showMessage(connectionFormMessage, 'SSH host is required.', 'error');
     return;
   }
-
   if (connection.transportKind === 'orgo' && !connection.orgoWorkspaceId) {
-    showMessage('Orgo workspace ID is required.', 'error');
+    showMessage(connectionFormMessage, 'Orgo workspace ID is required.', 'error');
     return;
   }
 
   try {
-    await window.electronAPI.saveConnection(connection);
-    await loadConnections();
-    resetForm();
-    showMessage('Connection saved successfully.', 'success');
+    const saved = await window.electronAPI.saveConnection(connection);
+    appState.connections = await window.electronAPI.getConnections();
+    if (!appState.workspace.selectedConnectionId) {
+      appState.workspace.selectedConnectionId = saved.id;
+    }
+    await saveWorkspaceState();
+    resetConnectionForm();
+    renderConnections(appState.connections);
+    updateStatusForSelection();
+    showMessage(connectionFormMessage, 'Connection saved successfully.', 'success');
   } catch (error) {
-    showMessage(`Unable to save connection: ${error.message}`, 'error');
+    showMessage(connectionFormMessage, `Unable to save connection: ${error.message}`, 'error');
   }
 });
 
 resetButton.addEventListener('click', (event) => {
   event.preventDefault();
-  resetForm();
+  resetConnectionForm();
 });
 
 saveOrgoKeyButton.addEventListener('click', async () => {
   await saveConfig();
 });
 
-verifyButton.addEventListener('click', async () => {
-  verifyResult.textContent = 'Checking...';
+sessionForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const title = sessionTitleField.value.trim();
+  if (!title) {
+    showMessage(sessionFormMessage, 'Session title is required.', 'error');
+    return;
+  }
+
+  appState.workspace.sessions.push({
+    id: crypto.randomUUID(),
+    title,
+    notes: sessionNotesField.value.trim(),
+    createdAt: new Date().toISOString(),
+  });
+
+  sessionTitleField.value = '';
+  sessionNotesField.value = '';
+  await saveWorkspaceState();
+  renderSessions();
+  showMessage(sessionFormMessage, 'Session added.', 'success');
+});
+
+kanbanForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const title = kanbanTitleField.value.trim();
+  if (!title) {
+    showMessage(kanbanFormMessage, 'Card title is required.', 'error');
+    return;
+  }
+
+  appState.workspace.kanban[kanbanColumnField.value].push({
+    id: crypto.randomUUID(),
+    title,
+    createdAt: new Date().toISOString(),
+  });
+
+  kanbanTitleField.value = '';
+  await saveWorkspaceState();
+  renderKanban();
+  showMessage(kanbanFormMessage, 'Card created.', 'success');
+});
+
+fileForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const filePath = filePathField.value.trim();
+  if (!filePath) {
+    showMessage(fileFormMessage, 'File path is required.', 'error');
+    return;
+  }
+
+  appState.workspace.files.push({
+    id: crypto.randomUUID(),
+    path: filePath,
+    description: fileDescriptionField.value.trim(),
+    createdAt: new Date().toISOString(),
+  });
+
+  filePathField.value = '';
+  fileDescriptionField.value = '';
+  await saveWorkspaceState();
+  renderFiles();
+  showMessage(fileFormMessage, 'File entry saved.', 'success');
+});
+
+terminalForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+
+  const selectedConnectionId = appState.workspace.selectedConnectionId;
+  if (!selectedConnectionId) {
+    showMessage(terminalMessage, 'Select a connection first.', 'error');
+    return;
+  }
+
+  const command = terminalCommandField.value.trim();
+  if (!command) {
+    showMessage(terminalMessage, 'Enter a command to run.', 'error');
+    return;
+  }
+
+  showMessage(terminalMessage, 'Running command...', 'info');
+
   try {
-    const response = await window.electronAPI.ping();
-    verifyResult.textContent = `Electron IPC response: ${response}`;
-    statusPill.textContent = 'Connected';
-    statusPill.classList.add('good');
-    ipcStatus.textContent = response;
+    const result = await window.electronAPI.runRemoteCommand({
+      connectionId: selectedConnectionId,
+      command,
+    });
+
+    appState.workspace.terminalHistory.push(result);
+    await saveWorkspaceState();
+    renderTerminalHistory();
+
+    if (result.exitCode === 0) {
+      showMessage(terminalMessage, 'Command completed successfully.', 'success');
+    } else {
+      showMessage(terminalMessage, `Command exited with code ${result.exitCode}.`, 'error');
+    }
   } catch (error) {
-    verifyResult.textContent = `Error: ${error.message}`;
-    statusPill.textContent = 'Error';
-    statusPill.classList.add('bad');
-    ipcStatus.textContent = 'failed';
+    showMessage(terminalMessage, `Command failed: ${error.message}`, 'error');
   }
 });
 
-loadConfig().then(loadConnections).catch((error) => {
-  console.error('Failed to initialize renderer:', error);
+initialize().catch((error) => {
+  console.error('Initialization failed:', error);
+  statusPill.textContent = 'Error';
+  statusPill.classList.add('bad');
+  ipcStatus.textContent = `Failed to initialize app: ${error.message}`;
 });

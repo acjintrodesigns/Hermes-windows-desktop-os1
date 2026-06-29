@@ -8,4 +8,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   connectToConnection: (id) => ipcRenderer.invoke('connect-to-connection', id),
   getConfig: () => ipcRenderer.invoke('get-config'),
   saveConfig: (config) => ipcRenderer.invoke('save-config', config),
+  getWorkspaceState: () => ipcRenderer.invoke('get-workspace-state'),
+  saveWorkspaceState: (state) => ipcRenderer.invoke('save-workspace-state', state),
+  runRemoteCommand: (payload) => ipcRenderer.invoke('run-remote-command', payload),
 });

@@ -2,6 +2,9 @@
 
 > **OS1 by Element Software** · powered by Orgo · forked from Hermes Desktop
 
+> **Windows note:** this repository now includes a Windows desktop port in `windows-app`.
+> If you are on Windows, use the Electron app instead of the original Swift/macOS build.
+
 A native macOS interface for an AI agent that lives in a cloud computer.
 Inspired by *Her* (2013): warm coral on cream, thin type, calm motion.
 
@@ -33,6 +36,16 @@ The product you touch is OS1.
 
 ## Requirements
 
+### Windows port
+
+- Windows 10 or newer
+- Node.js 18 or newer
+- One of:
+  - An **Orgo account** with an API key, or
+  - A host you already reach with `ssh`
+
+### Original macOS app
+
 - macOS 14 or newer (Apple Silicon or Intel — universal build)
 - One of:
   - An **Orgo account** with an API key (the cloud-computer infra
@@ -48,6 +61,19 @@ connections, the host needs `python3` on the non-interactive SSH PATH
 and Hermes already installed.
 
 ## Install
+
+### Windows
+
+From the repository root:
+
+```sh
+npm run install:windows
+npm start
+```
+
+This launches the Windows Electron port from `windows-app`.
+
+### macOS
 
 Download the latest `OS1.app.zip` from the GitHub Releases page,
 unzip it, drag `OS1.app` into `/Applications`, and launch.
@@ -78,6 +104,21 @@ Add a connection and switch the transport picker to **SSH**. Alias or
 host, optional user/port, optional Hermes profile.
 
 ## Build from source
+
+### Windows port
+
+```sh
+npm run install:windows
+npm start
+```
+
+Package a Windows build:
+
+```sh
+npm run package:windows
+```
+
+### macOS app
 
 ```sh
 ./scripts/build-macos-app.sh

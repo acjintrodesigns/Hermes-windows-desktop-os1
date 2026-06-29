@@ -5,9 +5,13 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>OS1 for Windows</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
+    <div class="ambient-bg" aria-hidden="true"></div>
     <div class="shell">
       <aside class="sidebar">
         <div class="brand">
@@ -17,6 +21,9 @@
         <nav class="nav">
           <button data-section="overview" class="nav-button active">Overview</button>
           <button data-section="connections" class="nav-button">Connections</button>
+          <button data-section="sessions" class="nav-button">Sessions</button>
+          <button data-section="kanban" class="nav-button">Kanban</button>
+          <button data-section="files" class="nav-button">Files</button>
           <button data-section="terminal" class="nav-button">Terminal</button>
           <button data-section="status" class="nav-button">Status</button>
         </nav>
@@ -24,7 +31,7 @@
 
       <main class="content">
         <header class="topbar">
-          <div>
+          <div class="hero-copy">
             <h1>OS1 Windows Shell</h1>
             <p>Windows-native desktop scaffold for the OS1 / Hermes Desktop port.</p>
           </div>
@@ -34,6 +41,16 @@
         <section id="overview" class="panel active">
           <h2>Overview</h2>
           <p>Welcome to the first Windows shell for OS1. This project is a new desktop port that will eventually support workspaces, SSH and Orgo connections, file editing, terminal sessions, and more.</p>
+          <div class="overview-grid">
+            <article class="card metric-card">
+              <h3>Transport Layer</h3>
+              <p>SSH and Orgo command execution are now routed through a unified terminal workflow.</p>
+            </article>
+            <article class="card metric-card">
+              <h3>Workspace State</h3>
+              <p>Sessions, kanban, files, and terminal history persist locally for continuity.</p>
+            </article>
+          </div>
           <div class="card">
             <h3>Next steps</h3>
             <ul>
@@ -118,10 +135,104 @@
           </div>
         </section>
 
+        <section id="sessions" class="panel">
+          <h2>Sessions</h2>
+          <p>Track remote work sessions tied to your saved connections.</p>
+          <div class="card grid-two">
+            <div>
+              <h3>Saved sessions</h3>
+              <div id="sessions-list" class="list"></div>
+            </div>
+            <div>
+              <h3>Add session</h3>
+              <form id="session-form" class="connection-form">
+                <label>
+                  Session title
+                  <input id="session-title" type="text" placeholder="Investigate deploy issue" />
+                </label>
+                <label>
+                  Notes
+                  <input id="session-notes" type="text" placeholder="Optional context" />
+                </label>
+                <div class="form-actions">
+                  <button type="submit">Add session</button>
+                </div>
+                <div id="session-form-message" class="card-result"></div>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <section id="kanban" class="panel">
+          <h2>Kanban</h2>
+          <p>Manage work in Todo, Doing, and Done columns.</p>
+          <div class="card">
+            <form id="kanban-form" class="kanban-form-row">
+              <input id="kanban-title" type="text" placeholder="Add a card..." />
+              <select id="kanban-column">
+                <option value="todo">Todo</option>
+                <option value="doing">Doing</option>
+                <option value="done">Done</option>
+              </select>
+              <button type="submit" class="small primary">Add card</button>
+            </form>
+            <div id="kanban-form-message" class="card-result"></div>
+            <div class="kanban-grid">
+              <div>
+                <h3>Todo</h3>
+                <div id="kanban-todo" class="list"></div>
+              </div>
+              <div>
+                <h3>Doing</h3>
+                <div id="kanban-doing" class="list"></div>
+              </div>
+              <div>
+                <h3>Done</h3>
+                <div id="kanban-done" class="list"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="files" class="panel">
+          <h2>File Browser</h2>
+          <p>Capture a lightweight remote file list for each workspace.</p>
+          <div class="card grid-two">
+            <div>
+              <h3>Tracked files</h3>
+              <div id="files-list" class="list"></div>
+            </div>
+            <div>
+              <h3>Add file entry</h3>
+              <form id="file-form" class="connection-form">
+                <label>
+                  Path
+                  <input id="file-path" type="text" placeholder="/opt/hermes/config.yml" />
+                </label>
+                <label>
+                  Description
+                  <input id="file-description" type="text" placeholder="Optional note" />
+                </label>
+                <div class="form-actions">
+                  <button type="submit">Save file entry</button>
+                </div>
+                <div id="file-form-message" class="card-result"></div>
+              </form>
+            </div>
+          </div>
+        </section>
+
         <section id="terminal" class="panel">
           <h2>Terminal</h2>
-          <p>The Windows port will eventually host a local terminal area and remote terminal sessions.</p>
-          <div class="card"><pre id="terminal-output">Terminal content not yet implemented.</pre></div>
+          <p>Run a command against the selected SSH or Orgo connection.</p>
+          <div class="card">
+            <form id="terminal-form" class="kanban-form-row">
+              <input id="terminal-command" type="text" placeholder="uname -a" />
+              <button type="submit" class="small primary">Run</button>
+            </form>
+            <div id="terminal-message" class="card-result"></div>
+            <pre id="terminal-output">Terminal output will appear here.</pre>
+          </div>
         </section>
 
         <section id="status" class="panel">
